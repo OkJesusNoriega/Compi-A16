@@ -1,18 +1,12 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-
-using System.Windows.Forms;
-using System;
-using System.Drawing;
-using System.Windows.Forms;
+using Compilador;
+using Compilador.UI;
 
 namespace Compilador.UI.Forms
 {
@@ -29,8 +23,14 @@ namespace Compilador.UI.Forms
             AplicarTemaClaro();
 
             btnTema.Click += BtnTema_Click;
-        }
+            btnCompilar.Click += btnCompilar_Click;
 
+            // TABLA DE SÍMBOLOS: Nombre | Tipo | Línea
+            gridSimbolos.Columns.Clear();
+            gridSimbolos.Columns.Add("Nombre", "Nombre");
+            gridSimbolos.Columns.Add("Tipo", "Tipo");
+            gridSimbolos.Columns.Add("Linea", "Línea");
+        }
 
         private void InicializarEditor()
         {
@@ -57,7 +57,6 @@ namespace Compilador.UI.Forms
             splitEditor.Panel1.Controls.Add(txtEditor);
             splitEditor.Panel1.Controls.Add(pnlLineNumbers);
         }
-
 
         private void PnlLineNumbers_Paint(object sender, PaintEventArgs e)
         {
@@ -89,7 +88,6 @@ namespace Compilador.UI.Forms
                 y += lineHeight;
             }
         }
-
 
         private void BtnTema_Click(object sender, EventArgs e)
         {
@@ -133,69 +131,120 @@ namespace Compilador.UI.Forms
         {
             limpiar();
         }
+
         private void limpiar()
         {
-            try
-            {
-                txtEditor.Clear();
-                txtTokens.Clear();
-                txtEstatus.Clear();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error al limpiar los campos: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            txtEditor.Clear();
+            txtTokens.Clear();
+            txtEstatus.Clear();
+            gridSimbolos.Rows.Clear();
         }
 
         private void btnAbrir_Click(object sender, EventArgs e)
         {
-            try
+            openFileDialog1.Filter = "Archivos de texto (*.txt)|*.txt|Todos (*.*)|*.*";
+            if (openFileDialog1.ShowDialog() == DialogResult.OK)
             {
-                openFileDialog1.Filter = "Archivos de texto (*.txt)|*.txt|Todos los archivos (*.*)|*.*";
-                if (openFileDialog1.ShowDialog() == DialogResult.OK)
-                {
-                    limpiar();
-                    string filePath = openFileDialog1.FileName;
-                    string fileContent = File.ReadAllText(filePath);
-                    txtEditor.Text = fileContent;
-
-                    txtEstatus.AppendText("Archivo abierto: " + filePath + Environment.NewLine);
-                }
-                else
-                {
-                    txtEstatus.AppendText("Operación de apertura cancelada." + Environment.NewLine);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error al abrir el archivo: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                limpiar();
+                txtEditor.Text = File.ReadAllText(openFileDialog1.FileName);
+                txtEstatus.AppendText("Archivo abierto\n");
             }
         }
 
         private void btnGuardar_Click(object sender, EventArgs e)
         {
-            try
+            saveFileDialog1.Filter = "Archivos de texto (*.txt)|*.txt|Todos (*.*)|*.*";
+            if (saveFileDialog1.ShowDialog() == DialogResult.OK)
             {
-                saveFileDialog1.Filter = "Archivos de texto (*.txt)|*.txt|Todos los archivos (*.*)|*.*";
-                if (saveFileDialog1.ShowDialog() == DialogResult.OK)
-                {
-                    string filePath = saveFileDialog1.FileName;
-                    File.WriteAllText(filePath, txtEditor.Text);
-                    txtEstatus.AppendText("Archivo guardado: " + filePath + Environment.NewLine);
-                }
-                else
-                {
-                    txtEstatus.AppendText("Operación de guardado cancelada." + Environment.NewLine);
-                }
-
-
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error al guardar el archivo: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                File.WriteAllText(saveFileDialog1.FileName, txtEditor.Text);
+                txtEstatus.AppendText("Archivo guardado\n");
             }
         }
 
-       
+        // ==========================================================
+        // COMPILAR
+        // ==========================================================
+        private void btnCompilar_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                string[] lineas = txtEditor.Lines;
+
+                txtTokens.Clear();
+                txtEstatus.Clear();
+                gridSimbolos.Rows.Clear();
+
+                AnalizadorLexico analizadorLexico = new AnalizadorLexico();
+                List<Token> todosTokens = new List<Token>();
+
+                txtEstatus.AppendText("Fase 1 [Léxico] INICIADO\n");
+
+                // --- Análisis léxico ---
+                for (int i = 0; i < lineas.Length; i++)
+                {
+                    int numLinea = i + 1;
+                    var tokensLinea = analizadorLexico.ProcesarLinea(lineas[i], numLinea);
+
+                    if (tokensLinea.Count > 0)
+                    {
+                        string salida = "[" + numLinea + "] ";
+
+                        foreach (var token in tokensLinea)
+                        {
+                            // Mostrar solo el número de token como en la imagen
+                            salida += token.Tipo + " ";
+
+                            // Guardar token para análisis sintáctico
+                            todosTokens.Add(token);
+                        }
+
+                        txtTokens.AppendText(salida.Trim() + Environment.NewLine);
+                    }
+                }
+
+                txtEstatus.AppendText("Ha iniciado el analizador léxico\n");
+                txtEstatus.AppendText("Analisis Léxico finalizado con éxito\n");
+
+                // --- Análisis sintáctico + semántico ---
+                txtEstatus.AppendText("Fase 2 [Sintáctico] INICIADO\n");
+
+                AnalizadorSintactico analizadorSintactico = new AnalizadorSintactico();
+                analizadorSintactico.Parse(todosTokens);
+
+                // Errores sintácticos
+                if (analizadorSintactico.Errores.Count > 0)
+                {
+                    foreach (var err in analizadorSintactico.Errores)
+                    {
+                        txtEstatus.AppendText(err + Environment.NewLine);
+                    }
+                }
+
+                // Errores semánticos
+                if (analizadorSintactico.ErroresSemanticos.Count > 0)
+                {
+                    foreach (var err in analizadorSintactico.ErroresSemanticos)
+                    {
+                        txtEstatus.AppendText(err + Environment.NewLine);
+                    }
+                }
+
+                // --- Mostrar tabla de símbolos ---
+                var tabla = analizadorSintactico.ObtenerTablaSimbolos();
+
+                foreach (var item in tabla)
+                {
+                    string nombre = item.Key;
+                    string tipo = item.Value.Tipo;
+                    int linea = item.Value.Linea;
+
+                    gridSimbolos.Rows.Add(nombre, tipo, linea);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
+        }
     }
 }
